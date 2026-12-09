@@ -19,10 +19,15 @@ fi
 umask 077
 credentials_dir=$(mktemp -d)
 trap 'rm -rf "$credentials_dir"' EXIT
+trap 'exit 1' HUP INT TERM
 
 az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
     --name "$GOOGLE_CREDENTIALS_SECRET" --query value --output tsv \
     --only-show-errors > "$credentials_dir/google.json"
+if [ ! -s "$credentials_dir/google.json" ]; then
+    echo "Google credentials secret is empty" >&2
+    exit 1
+fi
 
 RCLONE_CONFIG_GDRIVE_TYPE=drive
 RCLONE_CONFIG_GDRIVE_SCOPE=drive.readonly
@@ -32,6 +37,10 @@ RCLONE_CONFIG_AZURE_TYPE=azureblob
 RCLONE_CONFIG_AZURE_ACCOUNT=$AZURE_STORAGE_ACCOUNT
 RCLONE_CONFIG_AZURE_KEY=$(az keyvault secret show --vault-name "$KEY_VAULT_NAME" \
     --name "$AZURE_STORAGE_KEY_SECRET" --query value --output tsv --only-show-errors)
+if [ -z "$RCLONE_CONFIG_AZURE_KEY" ]; then
+    echo "Azure storage key secret is empty" >&2
+    exit 1
+fi
 export RCLONE_CONFIG_GDRIVE_TYPE RCLONE_CONFIG_GDRIVE_SCOPE
 export RCLONE_CONFIG_GDRIVE_ROOT_FOLDER_ID RCLONE_CONFIG_GDRIVE_SERVICE_ACCOUNT_FILE
 export RCLONE_CONFIG_AZURE_TYPE RCLONE_CONFIG_AZURE_ACCOUNT RCLONE_CONFIG_AZURE_KEY
